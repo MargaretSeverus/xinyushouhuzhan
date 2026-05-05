@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心语守护站 - 情绪头像生成器</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #f0f7ff; font-family: 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e2a3e; }
+        .card { max-width: 1000px; margin: 0 auto; background: white; border-radius: 40px; padding: 28px; }
+        .header { display: flex; justify-content: space-between; margin-bottom: 24px; }
+        .back-btn { background: #5f8b6f; color: white; border: none; padding: 8px 22px; border-radius: 60px; cursor: pointer; }
+        .privacy-note { background: #fef9e3; border-radius: 20px; padding: 10px 16px; font-size: 0.75rem; margin-bottom: 20px; border-left: 5px solid #f5b042; }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; align-items: center; }
+        button, select, input { padding: 8px 16px; border-radius: 40px; border: 1px solid #cbd5e1; }
+        button { background: #2c7da0; color: white; border: none; cursor: pointer; }
+        .emotion-grid { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-height: 200px; overflow-y: auto; }
+        .emotion-avatar { background: #f1f5f9; border-radius: 60px; padding: 8px 16px; display: flex; flex-direction: column; align-items: center; cursor: pointer; min-width: 80px; border: 1px solid #cbd5e1; }
+        .stats-block { background: #eef3fa; border-radius: 24px; padding: 12px; margin-top: 16px; }
+        canvas { max-height: 180px; width: 100%; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="header">
+        <h2>🎭 情绪头像生成器 & 统计</h2>
+        <button class="back-btn" onclick="location.href='index.html'">← 返回首页</button>
+    </div>
+    <div class="privacy-note">🕶️ 上传带“情绪”列的Excel（愤怒/厌恶/恐惧/快乐/悲伤/惊讶/中立），自动生成头像列表+群体统计。</div>
+    <div class="flex-row">
+        <input type="file" id="emotionFileUpload" accept=".xlsx,.xls,.csv">
+        <button id="loadEmotionDataBtn">🎭 上传并生成</button>
+        <button id="downloadEmotionTemplate" style="background:#5f8b6f;">📎 下载模版</button>
+    </div>
+    <div id="emotionStudentList" style="background:#fefcf5;border-radius:20px;padding:12px;margin-bottom:12px;">等待上传...</div>
+    <div id="selectedEmotionAvatar" style="text-align:center;margin-bottom:12px;"></div>
+    <div id="emotionStatsPanel" class="stats-block" style="display:none;">
+        <strong>📊 班级情绪匿名统计报告</strong>
+        <canvas id="emotionChart"></canvas>
+        <div id="emotionTableStats" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px;"></div>
+    </div>
+</div>
+<script>
+    const PII=['姓名','名字','班级','年龄','性别','class','name','age','gender'];
+    function isPii(c){return PII.some(k=>c.toLowerCase().includes(k.toLowerCase()));}
+    let emotionList=[],emotionChart=null;
+    document.getElementById('downloadEmotionTemplate').onclick=()=>{XLSX.writeFile(XLSX.utils.book_new(XLSX.utils.book_append_sheet(XLSX.utils.json_to_sheet([{"姓名":"李华","班级":"高二","年龄":17,"性别":"男","情绪":"快乐"}]),"模板")),"情绪模板.xlsx");};
+    function renderEmotions(){let c=document.getElementById('emotionStudentList');if(!emotionList.length){c.innerHTML="<div>无情绪数据</div>";return;}c.innerHTML=`<div class="emotion-grid">${emotionList.map(s=>`<div class="emotion-avatar" data-emotion="${s.emotion}"><span>🧸 ${s.anonymousName}</span><span>${s.emotion}</span></div>`).join('')}</div>`;document.querySelectorAll('.emotion-avatar').forEach(el=>el.onclick=()=>{const emo=el.dataset.emotion;const map={'愤怒':'😠','厌恶':'😖','恐惧':'😨','快乐':'😄','悲伤':'😢','惊讶':'😲','中立':'😐'};let face=map[emo]||'😐',bg="#f9e0c0";if(emo==='愤怒')bg="#f8d7da";if(emo==='快乐')bg="#d4edda";document.getElementById('selectedEmotionAvatar').innerHTML=`<div style="background:${bg};border-radius:80px;width:70px;height:70px;display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:2rem;">${face}</div><div>${emo}</div>`;});}
+    function updateStats(){let panel=document.getElementById('emotionStatsPanel');if(!emotionList.length){panel.style.display='none';return;}panel.style.display='block';const order=['愤怒','厌恶','恐惧','快乐','悲伤','惊讶','中立'];let cnt={};order.forEach(e=>cnt[e]=0);emotionList.forEach(item=>{if(cnt[item.emotion]!==undefined)cnt[item.emotion]++;else cnt['中立']++;});let total=emotionList.length;document.getElementById('emotionTableStats').innerHTML=order.map(emo=>`<div style="background:#fff;border-radius:30px;padding:2px 10px;"><strong>${emo}</strong> ${cnt[emo]}人 (${total?((cnt[emo]/total)*100).toFixed(1):0}%)</div>`).join('');const ctx=document.getElementById('emotionChart').getContext('2d');if(emotionChart)emotionChart.destroy();emotionChart=new Chart(ctx,{type:'bar',data:{labels:order,datasets:[{label:'人数(匿名)',data:order.map(e=>cnt[e]),backgroundColor:'#76b5c5'}]},options:{responsive:true}});}
+    document.getElementById('loadEmotionDataBtn').onclick=function(){const file=document.getElementById('emotionFileUpload').files[0];if(!file)return alert("请选择文件");const reader=new FileReader();reader.onload=function(e){try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);if(!rows.length)throw new Error("无数据");let emotionCol=Object.keys(rows[0]).find(h=>h.includes('情绪')||h.toLowerCase()==='emotion');if(!emotionCol)throw new Error("未找到情绪列");let list=rows.map((row,i)=>({anonymousName:`学生_${i+1}`,emotion:['愤怒','厌恶','恐惧','快乐','悲伤','惊讶','中立'].includes(row[emotionCol])?row[emotionCol]:'中立'}));emotionList=list;renderEmotions();updateStats();alert(`✅ 加载 ${list.length} 条情绪记录`);}catch(err){alert("解析失败："+err.message);}};reader.readAsArrayBuffer(file);};
+</script>
+</body>
+</html>

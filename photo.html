@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心语守护站 - 学生照片隐私模糊处理</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #f0f7ff; font-family: 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e2a3e; }
+        .card { max-width: 900px; margin: 0 auto; background: white; border-radius: 40px; box-shadow: 0 12px 28px rgba(0,0,0,0.08); padding: 28px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; }
+        .back-btn { background: #5f8b6f; color: white; border: none; padding: 8px 22px; border-radius: 60px; cursor: pointer; font-weight: bold; font-size: 0.9rem; }
+        .back-btn:hover { background: #4a6e59; }
+        .privacy-note { background: #fef9e3; border-radius: 20px; padding: 10px 16px; font-size: 0.75rem; margin-bottom: 20px; border-left: 5px solid #f5b042; }
+        .photo-uploader { border: 2px dashed #aac8e6; border-radius: 28px; padding: 20px; text-align: center; background: #fafcff; margin-bottom: 20px; }
+        .preview-area { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin-top: 20px; margin-bottom: 20px; }
+        .preview-box { text-align: center; flex: 1; min-width: 180px; }
+        .preview-box h4 { margin-bottom: 8px; color: #2c7da0; }
+        .preview-img { max-width: 100%; max-height: 260px; border-radius: 20px; border: 1px solid #cbd5e1; background: #f5f5f5; box-shadow: 0 4px 12px rgba(0,0,0,0.1); object-fit: contain; }
+        button { background: #2c7da0; color: white; border: none; padding: 10px 24px; border-radius: 60px; font-weight: 500; cursor: pointer; font-size: 0.9rem; transition: 0.2s; display: inline-flex; align-items: center; gap: 8px; }
+        button:hover { background: #1f5e7a; transform: scale(0.98); }
+        .btn-mosaic { background: #4a6e8f; }
+        .btn-mosaic:hover { background: #3a5a7a; }
+        .btn-download { background: #5f8b6f; }
+        .btn-download:hover { background: #4a6e59; }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 16px; }
+        .info-text { font-size: 0.8rem; color: #6b8bad; text-align: center; margin-top: 16px; }
+        .slider-container { margin-top: 16px; padding: 12px; background: #eef3fa; border-radius: 24px; text-align: center; }
+        .slider-container label { font-weight: 500; margin-right: 12px; }
+        input[type="range"] { width: 200px; vertical-align: middle; }
+        .block-size-value { display: inline-block; margin-left: 10px; font-weight: bold; color: #2c7da0; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="header">
+        <h2>📸 学生照片隐私保护 · 马赛克模糊</h2>
+        <button class="back-btn" onclick="location.href='index.html'">← 返回首页</button>
+    </div>
+    <div class="privacy-note">
+        🖌️ 基于Canvas的全图马赛克处理（像素块化），确保面部完全无法识别，适用于课堂展示/公众号配图。不依赖任何外部AI模型，纯本地处理，不上传服务器。
+    </div>
+
+    <div class="photo-uploader">
+        <input type="file" id="photoInput" accept="image/jpeg, image/png, image/jpg" style="margin-bottom: 12px;">
+        <p style="font-size: 0.75rem; color: #6c8ea0;">支持 JPG、PNG 格式，建议上传清晰正面照片</p>
+    </div>
+
+    <div class="slider-container">
+        <label>🔲 马赛克块大小：</label>
+        <input type="range" id="blockSizeSlider" min="4" max="32" value="16" step="2">
+        <span id="blockSizeValue" class="block-size-value">16</span> 像素
+        <span style="margin-left: 12px; font-size: 0.7rem; color: #6c8ea0;">（数值越大越模糊）</span>
+    </div>
+
+    <div class="preview-area">
+        <div class="preview-box">
+            <h4>📷 原图预览</h4>
+            <img id="originalImage" class="preview-img" src="" alt="原图">
+        </div>
+        <div class="preview-box">
+            <h4>🔒 马赛克处理后</h4>
+            <img id="blurredImage" class="preview-img" src="" alt="处理后">
+        </div>
+    </div>
+
+    <div class="flex-row">
+        <button id="applyMosaicBtn" class="btn-mosaic">✨ 应用马赛克模糊（隐私保护）</button>
+        <button id="downloadBlurredBtn" class="btn-download">⬇️ 下载模糊后的照片</button>
+    </div>
+    <div class="info-text">
+        💡 提示：马赛克处理将照片像素化，处理后无法识别个人身份。调整块大小可控制模糊程度。
+    </div>
+</div>
+
+<script>
+    const photoInput = document.getElementById('photoInput');
+    const originalImg = document.getElementById('originalImage');
+    const blurredImg = document.getElementById('blurredImage');
+    const applyBtn = document.getElementById('applyMosaicBtn');
+    const downloadBtn = document.getElementById('downloadBlurredBtn');
+    const blockSizeSlider = document.getElementById('blockSizeSlider');
+    const blockSizeValue = document.getElementById('blockSizeValue');
+
+    let currentMosaicCanvas = null;
+    let currentOriginalUrl = null;
+
+    blockSizeSlider.addEventListener('input', function() {
+        blockSizeValue.textContent = this.value;
+    });
+
+    photoInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (currentOriginalUrl) URL.revokeObjectURL(currentOriginalUrl);
+        currentOriginalUrl = URL.createObjectURL(file);
+        originalImg.onload = () => {
+            blurredImg.src = '';
+            currentMosaicCanvas = null;
+        };
+        originalImg.src = currentOriginalUrl;
+        blurredImg.src = '';
+        currentMosaicCanvas = null;
+    });
+
+    function applyMosaic(imgElement, blockSize) {
+        return new Promise((resolve, reject) => {
+            try {
+                if (!imgElement.complete || imgElement.naturalWidth === 0) {
+                    reject(new Error('图片未加载完成'));
+                    return;
+                }
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = imgElement.naturalWidth;
+                canvas.height = imgElement.naturalHeight;
+                ctx.drawImage(imgElement, 0, 0, canvas.width, canvas.height);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imgData.data;
+                const width = canvas.width;
+                const height = canvas.height;
+                for (let y = 0; y < height; y += blockSize) {
+                    for (let x = 0; x < width; x += blockSize) {
+                        const endX = Math.min(x + blockSize, width);
+                        const endY = Math.min(y + blockSize, height);
+                        let r = 0, g = 0, b = 0, count = 0;
+                        for (let py = y; py < endY; py++) {
+                            for (let px = x; px < endX; px++) {
+                                const idx = (py * width + px) * 4;
+                                r += data[idx];
+                                g += data[idx + 1];
+                                b += data[idx + 2];
+                                count++;
+                            }
+                        }
+                        if (count > 0) {
+                            r = Math.floor(r / count);
+                            g = Math.floor(g / count);
+                            b = Math.floor(b / count);
+                        }
+                        for (let py = y; py < endY; py++) {
+                            for (let px = x; px < endX; px++) {
+                                const idx = (py * width + px) * 4;
+                                data[idx] = r;
+                                data[idx + 1] = g;
+                                data[idx + 2] = b;
+                            }
+                        }
+                    }
+                }
+                ctx.putImageData(imgData, 0, 0);
+                resolve(canvas);
+            } catch (err) {
+                reject(err);
+            }
+        });
+    }
+
+    applyBtn.addEventListener('click', async function() {
+        if (!originalImg.src || originalImg.src === '') {
+            alert('请先上传一张照片');
+            return;
+        }
+        if (!originalImg.complete || originalImg.naturalWidth === 0) {
+            await new Promise((resolve) => {
+                if (originalImg.complete && originalImg.naturalWidth > 0) resolve();
+                else originalImg.onload = resolve;
+            });
+        }
+        const blockSize = parseInt(blockSizeSlider.value);
+        try {
+            const originalText = applyBtn.textContent;
+            applyBtn.textContent = '⏳ 处理中...';
+            applyBtn.disabled = true;
+            const mosaicCanvas = await applyMosaic(originalImg, blockSize);
+            currentMosaicCanvas = mosaicCanvas;
+            blurredImg.src = mosaicCanvas.toDataURL('image/png');
+            applyBtn.textContent = originalText;
+            applyBtn.disabled = false;
+            alert('✅ 马赛克处理完成！照片已完全像素化，面部无法识别。');
+        } catch (err) {
+            alert('处理失败：' + err.message);
+            applyBtn.textContent = '✨ 应用马赛克模糊（隐私保护）';
+            applyBtn.disabled = false;
+        }
+    });
+
+    downloadBtn.addEventListener('click', function() {
+        if (!currentMosaicCanvas) {
+            alert('请先上传照片并点击“应用马赛克模糊”按钮');
+            return;
+        }
+        const link = document.createElement('a');
+        link.download = 'student_mosaic.png';
+        link.href = currentMosaicCanvas.toDataURL('image/png');
+        link.click();
+    });
+
+    blockSizeSlider.addEventListener('change', function() {
+        if (currentMosaicCanvas) {
+            blurredImg.style.opacity = '0.6';
+            setTimeout(() => { blurredImg.style.opacity = '1'; }, 300);
+        }
+    });
+</script>
+</body>
+</html>

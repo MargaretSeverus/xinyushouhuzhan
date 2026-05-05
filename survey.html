@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心语守护站 - 问卷隐私统计</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #f0f7ff; font-family: 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e2a3e; }
+        .card { max-width: 1000px; margin: 0 auto; background: white; border-radius: 40px; box-shadow: 0 12px 28px rgba(0,0,0,0.08); padding: 28px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; }
+        .back-btn { background: #5f8b6f; color: white; border: none; padding: 8px 22px; border-radius: 60px; cursor: pointer; font-weight: bold; }
+        .privacy-note { background: #fef9e3; border-radius: 20px; padding: 10px 16px; font-size: 0.75rem; margin-bottom: 20px; border-left: 5px solid #f5b042; }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; align-items: center; }
+        button, select, input { padding: 8px 16px; border-radius: 40px; border: 1px solid #cbd5e1; }
+        button { background: #2c7da0; color: white; border: none; cursor: pointer; }
+        .stats-area { background: #f9fbfd; border-radius: 24px; padding: 16px; margin-top: 16px; }
+        .success-message { color: #3c763d; background: #dff0d8; border-radius: 12px; padding: 8px; margin-top: 8px; }
+        .error-message { color: #c7254e; background: #f9f2f4; border-radius: 12px; padding: 8px; }
+        canvas { max-height: 200px; width: 100%; margin-top: 12px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="header">
+        <h2>📊 问卷信息隐私统计 · 匿名分析</h2>
+        <button class="back-btn" onclick="location.href='index.html'">← 返回首页</button>
+    </div>
+    <div class="privacy-note">🔐 自动剔除隐私列（姓名/班级/年龄/性别），其余列作为题目统计。</div>
+    <div class="flex-row">
+        <input type="file" id="excelUpload" accept=".xlsx,.xls,.csv">
+        <button id="parseExcelBtn">📂 解析并统计</button>
+        <button id="downloadSurveyTemplate" style="background:#5f8b6f;">📎 下载模版</button>
+    </div>
+    <div class="flex-row">
+        <select id="viewTypeSelect"><option value="question">📈 按题目统计</option><option value="student">🧑‍🎓 按匿名学生查看</option></select>
+        <select id="itemSelector" style="min-width:150px;"><option>请先上传数据</option></select>
+        <button id="refreshStats">🔍 查看结果</button>
+    </div>
+    <div id="statsResultPanel" class="stats-area">等待上传Excel问卷文件…</div>
+</div>
+<script>
+    const PII_KEYWORDS = ['姓名','名字','班级','年龄','性别','class','name','age','gender'];
+    function isPii(c){return PII_KEYWORDS.some(k=>c.toLowerCase().includes(k.toLowerCase()));}
+    function escapeHtml(s){return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));}
+    let surveyData=[],surveyTitles=[];
+    document.getElementById('downloadSurveyTemplate').onclick=()=>{XLSX.writeFile(XLSX.utils.book_new(XLSX.utils.book_append_sheet(XLSX.utils.json_to_sheet([{"姓名":"张同学","班级":"高一1班","年龄":16,"性别":"女","学习压力":"较大"}]),"模板")),"问卷模板.xlsx");};
+    document.getElementById('parseExcelBtn').onclick=function(){const file=document.getElementById('excelUpload').files[0];if(!file)return alert("请选择Excel文件");const reader=new FileReader();reader.onload=function(e){try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});if(!rows.length)throw new Error("无数据");const all=Object.keys(rows[0]);const safe=all.filter(c=>!isPii(c));if(!safe.length)throw new Error("所有列均为隐私列");surveyData=rows.map((row,idx)=>({id:`学生_${idx+1}`,answers:safe.map(c=>String(row[c]??""))}));surveyTitles=safe;let sel=document.getElementById('itemSelector');sel.innerHTML=surveyTitles.map((t,i)=>`<option value="${i}">📋 ${t}</option>`).join('');document.getElementById('statsResultPanel').innerHTML=`<div class="success-message">✅ 加载成功！${surveyData.length}条匿名记录，${surveyTitles.length}个题目。</div>`;alert(`解析成功！${surveyTitles.length}个题目。`);}catch(err){alert("解析失败："+err.message);}};reader.readAsArrayBuffer(file);};
+    document.getElementById('refreshStats').onclick=function(){if(!surveyData.length){alert("请先上传");return;}let type=document.getElementById('viewTypeSelect').value,val=document.getElementById('itemSelector').value,panel=document.getElementById('statsResultPanel');if(type==='question'){let idx=parseInt(val),answers=surveyData.map(s=>s.answers[idx]).filter(a=>a!=="");if(!answers.length){panel.innerHTML="<div>无答案</div>";return;}let freq={};answers.forEach(v=>freq[v]=(freq[v]||0)+1);let html=`<strong>📊 题目「${surveyTitles[idx]}」(${answers.length}人)</strong><ul>`;for(let[k,v]of Object.entries(freq))html+=`<li>${escapeHtml(k)}: ${v}人 (${Math.round(v/answers.length*100)}%)</li>`;html+=`</ul><canvas id="qcChart"></canvas>`;panel.innerHTML=html;let ctx=document.getElementById('qcChart')?.getContext('2d');if(ctx)new Chart(ctx,{type:'bar',data:{labels:Object.keys(freq),datasets:[{label:'人数',data:Object.values(freq),backgroundColor:'#59b9c6'}]}});}else{let student=surveyData.find(s=>s.id===val);if(student){let html=`<div>🔍 ${student.id} 回答</div>`+surveyTitles.map((t,i)=>`<div><strong>${escapeHtml(t)}</strong>: ${escapeHtml(student.answers[i]||"未答")}</div>`).join('');panel.innerHTML=html;}}};
+    document.getElementById('viewTypeSelect').onchange=function(){let sel=document.getElementById('itemSelector');if(!surveyData.length)return;if(this.value==='question')sel.innerHTML=surveyTitles.map((t,i)=>`<option value="${i}">📋 ${t}</option>`).join('');else sel.innerHTML=surveyData.map(s=>`<option value="${s.id}">👤 ${s.id}</option>`).join('');};
+</script>
+</body>
+</html>

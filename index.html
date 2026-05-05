@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>心语守护站 - 首页 | 心理课堂隐私保护工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #e0f0fa 0%, #f0f7ff 100%);
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            min-height: 100vh;
+            padding: 40px 24px;
+        }
+        .container { max-width: 1300px; margin: 0 auto; }
+        .hero { text-align: center; margin-bottom: 48px; }
+        .hero h1 {
+            font-size: 2.8rem;
+            color: #1a4d6b;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255,255,255,0.8);
+            backdrop-filter: blur(8px);
+            padding: 12px 32px;
+            border-radius: 80px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+        .hero .sub {
+            color: #3a6b8c;
+            margin-top: 12px;
+            font-size: 1.1rem;
+            border-left: 3px solid #5dade2;
+            padding-left: 20px;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .privacy-badge {
+            background: #e9f0f5;
+            border-radius: 40px;
+            padding: 4px 16px;
+            font-size: 0.8rem;
+            color: #1e6f5c;
+            border-left: 4px solid #2c8c6e;
+        }
+        .modules-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 32px;
+            margin-top: 20px;
+        }
+        .module-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 40px;
+            padding: 28px 24px 32px;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.15);
+            transition: all 0.25s ease;
+            border: 1px solid rgba(200, 220, 240, 0.6);
+            text-align: center;
+            cursor: pointer;
+        }
+        .module-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 28px 40px -16px rgba(0,0,0,0.2);
+            border-color: #9bc0db;
+        }
+        .module-icon { font-size: 3.8rem; margin-bottom: 16px; }
+        .module-card h2 { font-size: 1.7rem; color: #1f4e6e; margin-bottom: 12px; }
+        .module-card p { color: #5a6e7c; font-size: 0.9rem; line-height: 1.5; margin-bottom: 24px; }
+        .enter-btn {
+            background: #2c7da0;
+            color: white;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 60px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .enter-btn:hover { background: #1f5e7a; transform: scale(0.97); }
+        footer { text-align: center; margin-top: 60px; color: #6b8bad; font-size: 0.75rem; }
+        @media (max-width: 680px) { .hero h1 { font-size: 2rem; } .modules-grid { gap: 20px; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="hero">
+        <h1>💖 心语守护站 <span class="privacy-badge">🔒 隐私优先 · 独立模块</span></h1>
+        <div class="sub">每个功能独立页面 · 专注且安全 · 数据仅本地处理</div>
+    </div>
+    <div class="modules-grid">
+        <div class="module-card" data-page="survey">
+            <div class="module-icon">📊</div>
+            <h2>问卷隐私统计</h2>
+            <p>上传Excel问卷，自动隐藏姓名/班级/年龄/性别，按题目或匿名学生查看统计图表。</p>
+            <button class="enter-btn">进入模块 →</button>
+        </div>
+        <div class="module-card" data-page="emotion">
+            <div class="module-icon">🎭</div>
+            <h2>情绪头像生成器</h2>
+            <p>上传情绪文件，生成匿名情绪头像列表，并展示群体情绪分布统计图。</p>
+            <button class="enter-btn">进入模块 →</button>
+        </div>
+        <div class="module-card" data-page="temperature">
+            <div class="module-icon">🌡️</div>
+            <h2>人际心情温度计</h2>
+            <p>自定义问题数量+批量导入（智能匹配“问题一/问题1/Q1”列），匿名统计团体均分。</p>
+            <button class="enter-btn">进入模块 →</button>
+        </div>
+        <div class="module-card" data-page="photo">
+            <div class="module-icon">📸</div>
+            <h2>学生照片隐私模糊</h2>
+            <p>上传学生照片，一键应用全图马赛克像素化，面部完全不可识别。</p>
+            <button class="enter-btn">进入模块 →</button>
+        </div>
+    </div>
+    <footer>🔒 所有模块独立运行，数据互不干扰。关闭页面即销毁，不保留任何个人信息。</footer>
+</div>
+<script>
+    document.querySelectorAll('.module-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+            const page = card.dataset.page;
+            if (page === 'survey') window.location.href = 'survey.html';
+            else if (page === 'emotion') window.location.href = 'emotion.html';
+            else if (page === 'temperature') window.location.href = 'temperature.html';
+            else if (page === 'photo') window.location.href = 'photo.html';
+        });
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心语守护站 - 人际心情温度计</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #f0f7ff; font-family: 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e2a3e; }
+        .card { max-width: 1000px; margin: 0 auto; background: white; border-radius: 40px; box-shadow: 0 12px 28px rgba(0,0,0,0.08); padding: 28px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; }
+        .back-btn { background: #5f8b6f; color: white; border: none; padding: 8px 22px; border-radius: 60px; cursor: pointer; font-weight: bold; }
+        .privacy-note { background: #fef9e3; border-radius: 20px; padding: 10px 16px; font-size: 0.75rem; margin-bottom: 20px; border-left: 5px solid #f5b042; }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; align-items: center; }
+        button, select, input { padding: 8px 16px; border-radius: 40px; border: 1px solid #cbd5e1; }
+        button { background: #2c7da0; color: white; border: none; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #1f5e7a; transform: scale(0.98); }
+        .question-item { background: #f9f9ff; border-radius: 24px; padding: 16px; margin-bottom: 16px; border: 1px solid #e2edf7; }
+        .question-text { font-weight: 600; margin-bottom: 10px; color: #1f4e6e; }
+        .stats-area { background: #f9fbfd; border-radius: 24px; padding: 16px; margin-top: 16px; }
+        canvas { max-height: 180px; width: 100%; margin-top: 12px; }
+        .success-message { color: #3c763d; background: #dff0d8; border-radius: 12px; padding: 8px; margin-top: 8px; }
+        .error-message { color: #c7254e; background: #f9f2f4; border-radius: 12px; padding: 8px; margin-top: 8px; }
+        .config-panel { background: #eef3fc; border-radius: 24px; padding: 16px; margin-bottom: 20px; }
+        .import-panel { background: #f4f9fe; border-radius: 24px; padding: 16px; margin-bottom: 20px; }
+        .slider-value { display: inline-block; margin-left: 10px; font-weight: bold; color: #2c7da0; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="header">
+        <h2>🌡️ 人际心情温度计 · 匿名统计</h2>
+        <button class="back-btn" onclick="location.href='index.html'">← 返回首页</button>
+    </div>
+    <div class="privacy-note">
+        💬 自定义问题数量与具体题目 | 支持批量导入（智能匹配“问题一/问题1/Q1”等列名） | 所有数据仅展示整体趋势，保护学生隐私。
+    </div>
+
+    <div class="config-panel">
+        <div class="flex-row">
+            <span style="font-weight: bold;">📝 自定义问题数量</span>
+            <input type="number" id="questionCountInput" min="1" max="12" value="3" style="width: 80px;">
+            <button id="applyQuestionCountBtn">设置数量</button>
+            <button id="resetDefaultQuestionsBtn" style="background:#e2c28b; color:#4a3b1c;">恢复默认(3题)</button>
+        </div>
+        <div id="customQuestionsPanel" style="margin-top: 12px;"></div>
+        <div class="flex-row" style="margin-top: 12px;">
+            <button id="saveCustomQuestionsBtn" style="background: #3f8d6e;">💾 保存问题配置并刷新下方表单</button>
+            <span style="font-size: 0.7rem; color: #6c8ea0;">编辑后点击保存，下方题目会同步更新</span>
+        </div>
+    </div>
+
+    <div class="import-panel">
+        <div class="flex-row">
+            <strong>📂 批量导入自评数据</strong>
+            <button id="downloadTempTemplate" style="background: #5f8b6f;">📎 下载模版</button>
+        </div>
+        <div class="flex-row">
+            <input type="file" id="tempBatchUpload" accept=".xlsx, .xls, .csv">
+            <button id="batchImportTempBtn">📊 智能匹配并导入</button>
+        </div>
+        <div id="batchImportResult"></div>
+        <div class="privacy-note" style="margin-top: 10px; font-size: 0.7rem;">
+            📌 模版列名示例：问题一,问题二,问题三 或 问题1,问题2,问题3。系统会自动匹配前N个非隐私列。
+        </div>
+    </div>
+
+    <div id="dynamicTemperatureForm" style="margin-top: 16px;"></div>
+
+    <div class="flex-row" style="margin: 16px 0;">
+        <button id="submitTempBtn" style="flex: 1;">📝 匿名提交评价（滑块）</button>
+        <button id="resetTempStatsBtn" style="background: #e2c28b; color: #4a3b1c;">🔄 重置所有统计数据</button>
+    </div>
+
+    <div id="tempStatistics" class="stats-area">
+        <strong>📊 团体匿名统计结果（累计数据）</strong>
+        <div id="statsDetailText" style="margin-top: 8px;">暂无数据</div>
+        <canvas id="tempChartCanvas"></canvas>
+    </div>
+</div>
+
+<script>
+    const PII_KEYWORDS = ['姓名', '名字', '班级', '年龄', '性别', 'class', 'name', 'age', 'gender'];
+    function isPiiColumn(col) {
+        return PII_KEYWORDS.some(k => col.toLowerCase().includes(k.toLowerCase()));
+    }
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+    }
+
+    let currentQuestions = [];
+    let tempScores = [];
+    let tempChart = null;
+
+    function initDefaultQuestions() {
+        currentQuestions = [
+            "我与朋友的关系满意度 (0-10分)",
+            "我能够融入班级的程度 (0-10分)",
+            "我对班级人际氛围的整体评价 (0-10分)"
+        ];
+        renderQuestionsPanel();
+        renderSlidersForm();
+        resetStatistics();
+    }
+
+    function renderQuestionsPanel() {
+        const panel = document.getElementById('customQuestionsPanel');
+        if (!panel) return;
+        panel.innerHTML = '';
+        for (let i = 0; i < currentQuestions.length; i++) {
+            const div = document.createElement('div');
+            div.className = 'flex-row';
+            div.style.marginBottom = '10px';
+            div.innerHTML = `
+                <span style="min-width: 60px; font-weight: 500;">问题${i + 1}:</span>
+                <input type="text" class="question-text-input" data-idx="${i}" value="${escapeHtml(currentQuestions[i])}" style="flex: 1;">
+            `;
+            panel.appendChild(div);
+        }
+        document.querySelectorAll('.question-text-input').forEach(inp => {
+            inp.addEventListener('change', function() {
+                const idx = parseInt(this.dataset.idx);
+                if (!isNaN(idx) && currentQuestions[idx]) {
+                    currentQuestions[idx] = this.value;
+                    renderSlidersForm();
+                }
+            });
+        });
+    }
+
+    function renderSlidersForm() {
+        const container = document.getElementById('dynamicTemperatureForm');
+        if (!container) return;
+        
+        if (!currentQuestions.length) {
+            container.innerHTML = '<div class="privacy-note">请先在上方设置问题数量及具体题目</div>';
+            return;
+        }
+        
+        let html = '';
+        for (let i = 0; i < currentQuestions.length; i++) {
+            const qText = currentQuestions[i] || `问题${i + 1}`;
+            html += `
+                <div class="question-item">
+                    <div class="question-text">${i + 1}. ${escapeHtml(qText)}</div>
+                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <input type="range" class="slider-${i}" min="0" max="10" value="5" step="1" style="flex: 1;">
+                        <span class="slider-value" id="val-${i}">5</span> / 10
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.7rem; color: #6c8ea0;">
+                        <span>0 (非常不满意)</span>
+                        <span>10 (非常满意)</span>
+                    </div>
+                </div>
+            `;
+        }
+        container.innerHTML = html;
+        
+        for (let i = 0; i < currentQuestions.length; i++) {
+            const slider = document.querySelector(`.slider-${i}`);
+            if (slider) {
+                slider.oninput = (e) => {
+                    const valSpan = document.getElementById(`val-${i}`);
+                    if (valSpan) valSpan.innerText = e.target.value;
+                };
+            }
+        }
+    }
+
+    function resetStatistics() {
+        tempScores = currentQuestions.map(() => []);
+        updateStatisticsDisplay();
+    }
+
+    function updateStatisticsDisplay() {
+        if (!currentQuestions.length) {
+            document.getElementById('statsDetailText').innerHTML = '请先配置问题';
+            if (tempChart) { tempChart.destroy(); tempChart = null; }
+            return;
+        }
+        
+        let avgHtml = '';
+        const avgData = [];
+        for (let i = 0; i < currentQuestions.length; i++) {
+            const scores = tempScores[i] || [];
+            const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '--';
+            avgHtml += `<div style="margin-top: 6px;"><strong>${escapeHtml(currentQuestions[i])}</strong> 平均分: ${avg} (${scores.length}份匿名反馈)</div>`;
+            avgData.push(avg === '--' ? 0 : parseFloat(avg));
+        }
+        document.getElementById('statsDetailText').innerHTML = avgHtml || '暂无数据';
+        
+        const ctx = document.getElementById('tempChartCanvas').getContext('2d');
+        if (tempChart) tempChart.destroy();
+        if (currentQuestions.length) {
+            tempChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: currentQuestions.map((_, idx) => `问题${idx + 1}`),
+                    datasets: [{ label: '平均分 (0-10)', data: avgData, backgroundColor: '#6c9ebf', borderRadius: 8 }]
+                },
+                options: { responsive: true, maintainAspectRatio: true, scales: { y: { min: 0, max: 10, title: { display: true, text: '分数' } } } }
+            });
+        }
+    }
+
+    function addSubmission(scoresArray) {
+        if (!currentQuestions.length || scoresArray.length !== currentQuestions.length) {
+            alert('分数数量与问题数量不匹配');
+            return false;
+        }
+        for (let i = 0; i < scoresArray.length; i++) {
+            if (!tempScores[i]) tempScores[i] = [];
+            tempScores[i].push(scoresArray[i]);
+        }
+        updateStatisticsDisplay();
+        return true;
+    }
+
+    function setQuestionCount(newCount) {
+        newCount = Math.min(12, Math.max(1, newCount));
+        const newQuestions = [...currentQuestions];
+        if (newQuestions.length < newCount) {
+            for (let i = newQuestions.length; i < newCount; i++) {
+                newQuestions.push(`自定义问题${i + 1} (0-10分)`);
+            }
+        } else {
+            newQuestions.length = newCount;
+        }
+        currentQuestions = newQuestions;
+        renderQuestionsPanel();
+        renderSlidersForm();
+        resetStatistics();
+    }
+
+    function findMatchingColumns(headers, requiredCount) {
+        const nonPiiCols = headers.filter(h => !isPiiColumn(h));
+        if (nonPiiCols.length === 0) return [];
+        const matched = [];
+        for (let i = 1; i <= requiredCount; i++) {
+            const chnNum = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][i] || i;
+            const patterns = [`问题${i}`, `问题${chnNum}`, `q${i}`, `Q${i}`, `题目${i}`, `第${i}题`, `${i}.`, `${i}、`];
+            let found = nonPiiCols.find(col => patterns.some(p => col.toLowerCase().includes(p.toLowerCase())));
+            if (found) {
+                matched.push(found);
+            } else if (nonPiiCols[i - 1]) {
+                matched.push(nonPiiCols[i - 1]);
+            } else {
+                break;
+            }
+        }
+        return matched;
+    }
+
+    document.getElementById('submitTempBtn').addEventListener('click', () => {
+        if (!currentQuestions.length) { alert('请先设置问题数量及具体题目'); return; }
+        const scores = [];
+        for (let i = 0; i < currentQuestions.length; i++) {
+            const slider = document.querySelector(`.slider-${i}`);
+            scores.push(slider ? parseInt(slider.value) : 5);
+        }
+        addSubmission(scores);
+        alert('匿名评价已提交，感谢真实反馈！');
+    });
+    
+    document.getElementById('applyQuestionCountBtn').addEventListener('click', () => {
+        let cnt = parseInt(document.getElementById('questionCountInput').value);
+        if (isNaN(cnt)) cnt = 3;
+        setQuestionCount(cnt);
+    });
+    
+    document.getElementById('resetDefaultQuestionsBtn').addEventListener('click', () => {
+        initDefaultQuestions();
+        document.getElementById('questionCountInput').value = 3;
+        alert('已恢复默认3个问题');
+    });
+    
+    document.getElementById('saveCustomQuestionsBtn').addEventListener('click', () => {
+        const inputs = document.querySelectorAll('.question-text-input');
+        inputs.forEach(inp => {
+            const idx = parseInt(inp.dataset.idx);
+            if (!isNaN(idx) && currentQuestions[idx]) {
+                currentQuestions[idx] = inp.value;
+            }
+        });
+        renderSlidersForm();
+        resetStatistics();
+        alert('问题配置已保存，下方表单已更新，旧统计数据已重置');
+    });
+    
+    document.getElementById('resetTempStatsBtn').addEventListener('click', () => {
+        if (confirm('清空所有温度计统计数据？')) { resetStatistics(); alert('统计数据已清空'); }
+    });
+    
+    document.getElementById('downloadTempTemplate').addEventListener('click', () => {
+        if (!currentQuestions.length) { alert('请先设置问题数量'); return; }
+        const sampleObj = { '姓名(自动脱敏)': '示例学生', '班级(自动脱敏)': '高一' };
+        currentQuestions.forEach((_, idx) => { sampleObj[`问题${idx + 1}`] = 5; });
+        const ws = XLSX.utils.json_to_sheet([sampleObj]);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '温度计批量模板');
+        XLSX.writeFile(wb, '人际温度计批量导入模板.xlsx');
+        alert('模板已下载，请按模板格式准备数据');
+    });
+    
+    document.getElementById('batchImportTempBtn').addEventListener('click', () => {
+        const file = document.getElementById('tempBatchUpload').files[0];
+        const resultDiv = document.getElementById('batchImportResult');
+        if (!file) { resultDiv.innerHTML = '<div class="error-message">❌ 请先选择文件</div>'; return; }
+        if (!currentQuestions.length) { resultDiv.innerHTML = '<div class="error-message">❌ 请先在“自定义问题数量”中设置问题</div>'; return; }
+        resultDiv.innerHTML = '<div>⏳ 正在读取文件并智能匹配列...</div>';
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                if (!rows.length) throw new Error('文件无数据行');
+                const headers = Object.keys(rows[0]);
+                const matchedCols = findMatchingColumns(headers, currentQuestions.length);
+                if (matchedCols.length === 0) throw new Error('未匹配到问题列，请确保列名包含“问题一/问题1/Q1”等字样');
+                let successCount = 0;
+                for (const row of rows) {
+                    const scores = [];
+                    for (let j = 0; j < currentQuestions.length; j++) {
+                        const col = matchedCols[j];
+                        if (!col) { scores.push(5); continue; }
+                        const val = row[col];
+                        const num = parseFloat(val);
+                        if (!isNaN(num) && num >= 0 && num <= 10) scores.push(num);
+                        else scores.push(5);
+                    }
+                    if (scores.length === currentQuestions.length) {
+                        for (let i = 0; i < scores.length; i++) {
+                            if (!tempScores[i]) tempScores[i] = [];
+                            tempScores[i].push(scores[i]);
+                        }
+                        successCount++;
+                    }
+                }
+                updateStatisticsDisplay();
+                resultDiv.innerHTML = `<div class="success-message">✅ 批量导入完成！成功导入 ${successCount} 条记录。匹配到的列: ${matchedCols.join(', ')}</div>`;
+                alert(`成功导入 ${successCount} 条数据！`);
+            } catch (err) {
+                resultDiv.innerHTML = `<div class="error-message">❌ 导入失败: ${err.message}</div>`;
+            }
+        };
+        reader.onerror = () => { resultDiv.innerHTML = '<div class="error-message">❌ 文件读取失败</div>'; };
+        reader.readAsArrayBuffer(file);
+    });
+    
+    initDefaultQuestions();
+</script>
+</body>
+</html>
